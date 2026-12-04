@@ -46,12 +46,19 @@
     "express": "^4.18.2",
     "jsdom": "^24.0.0",
     "lodash": "^4.17.21",
-    "puppeteer": "^25.1.0",
+    "puppeteer": "25.1.0",
+    "puppeteer-extra": "^3.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
     "socket.io": "^2.4.1",
     "stripe": "^8.145.0",
     "style-loader": "^4.0.0",
     "stylus": "^0.59.0",
     "stylus-loader": "^9.0.0",
     "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "core-js@2.6.11": true,
+    "fsevents@2.3.3": true,
+    "puppeteer@25.1.0": true
   }
 }

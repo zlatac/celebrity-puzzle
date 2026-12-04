@@ -91,6 +91,7 @@ describe('Vision', () => {
         const currentPrice = {price: 45, epochDate: goodTime, flags: [], date: ''}
         const currentPosition = {price: 70, _price: 70, position: true, epochDate: new Date().setHours(6,0,0,0), date: ''}
 
+        
         test('bad time one', () => {
             const code = 'amzn_intra'
             window.idaStockVision = {priceStore: {marketHighLowRange: {}}}
@@ -99,7 +100,7 @@ describe('Vision', () => {
             const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
             expect(analysis.intraTargetedThresholdMet(badTimeOne)).toBeFalsy()
         })
-
+        
         test('bad time two', () => {
             const code = 'amzn_intra'
             window.idaStockVision = {priceStore: {marketHighLowRange: {}}}
@@ -108,5 +109,68 @@ describe('Vision', () => {
             const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
             expect(analysis.intraTargetedThresholdMet(badTimeTwo)).toBeFalsy()
         })
+
+        test('good time & profit', () => {
+            const code = 'amzn_intra'
+            window.idaStockVision = {priceStore: {marketHighLowRange: {high: {price: 90}, low: {price: 30}}}}
+            currentPrice.price = 87
+            const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
+            expect(analysis.intraTargetedThresholdMet(goodTime)).toBeTruthy()
+        })
+
+        test('good time & loss', () => {
+            const code = 'amzn_intra'
+            window.idaStockVision = {priceStore: {marketHighLowRange: {high: {price: 50}, low: {price: 20}}}}
+            currentPrice.price = 48
+            const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
+            expect(analysis.intraTargetedThresholdMet(goodTime)).toBeFalsy()
+        })
+     })
+
+     describe('intra - exitByTradingEndTime', () => {
+        const PriceAnalysis = ProjectStockVision.vision.PriceAnalysis
+        const goodTime = new Date().setHours(15,44,0,0)
+        const badTimeOne = new Date().setHours(9,32,0,0)
+        const badTimeTwo = new Date().setHours(15,51,0,0)
+        const currentPrice = {price: 45, epochDate: goodTime, flags: [], date: ''}
+        const currentPosition = {price: 30, _price: 30, position: true, epochDate: new Date().setHours(6,0,0,0), date: ''}
+
+        
+        test('good time one - profit', () => {
+            const code = 'amzn_intra'
+            window.idaStockVision = {priceStore: {marketHighLowRange: {}}}
+            // currentPrice.price = 50
+            // currentPrice.epochDate = badTimeTwo
+            const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
+            expect(analysis.exitByTradingEndTime(goodTime)).toBeTruthy()
+        })
+
+        test('good time one - loss', () => {
+            const code = 'amzn_intra'
+            window.idaStockVision = {priceStore: {marketHighLowRange: {}}}
+            currentPrice.price = 28
+            // currentPrice.epochDate = badTimeTwo
+            const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
+            expect(analysis.exitByTradingEndTime(goodTime)).toBeFalsy()
+        })
+
+        test('bad time one - profit', () => {
+            const code = 'amzn_intra'
+            window.idaStockVision = {priceStore: {marketHighLowRange: {}}}
+            currentPrice.price = 50
+            // currentPrice.epochDate = badTimeTwo
+            const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
+            expect(analysis.exitByTradingEndTime(badTimeOne)).toBeFalsy()
+        })
+
+        test('bad time two - profit', () => {
+            const code = 'amzn_intra'
+            window.idaStockVision = {priceStore: {marketHighLowRange: {}}}
+            currentPrice.price = 50
+            // currentPrice.epochDate = badTimeTwo
+            const analysis = new PriceAnalysis([],currentPrice,currentPosition,false,Infinity,Infinity,'1hour','3min',code)
+            expect(analysis.exitByTradingEndTime(badTimeTwo)).toBeFalsy()
+        })
+        
      })
 })

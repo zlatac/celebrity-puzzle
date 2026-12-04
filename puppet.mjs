@@ -160,6 +160,7 @@ const generateUrl = (website, urlCode, exchange) => {
     case site.includes(PriceAnalysis.QUOTE_WEBSITES.WEBULL):
       return `https://www.webull.com/quote/${exchange}-${urlCode}`
     case site.includes(PriceAnalysis.QUOTE_WEBSITES.GOOGLE):
+      // https://scrapebadger.com/blog/google-finance-api-what-happened-to-it-and-what-to-use-in-2026
       return `https://www.google.com/finance/quote/${urlCode.toUpperCase()}:${exchange.toUpperCase()}`
     default:
       return undefined
@@ -182,6 +183,7 @@ const setupStocks = async (stocks) => {
   for(const stock of stocks) {
     try {
       const url = generateUrl(stock.website, stock.urlCode, stock.exchange)
+      // const url = 'http://localhost:9000/'
       const page = await browser.newPage({type: 'window'})
       await page.setViewport(null);
       await page.resize({ contentWidth: 1040, contentHeight: 836 })

@@ -1,10 +1,13 @@
 import { loadEnvFile } from 'node:process';
 loadEnvFile('./.env');
 import readline from 'node:readline';
-import puppeteer from 'puppeteer';
+// import puppeteer from 'puppeteer';
+import puppeteer from 'puppeteer-extra'; // https://www.browserless.io/blog/bypass-cloudflare-with-puppeteer
+import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import axios from 'axios';
 import { ProjectStockVision, StockVisionTrade } from './www/token/scripts/components/stockvision.js'
 // Or import puppeteer from 'puppeteer-core';
+puppeteer.use(StealthPlugin())
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -12,6 +15,12 @@ const rl = readline.createInterface({
 });
 
 let page
+let retryCounter = 0
+const Enums = {
+  cssSelectors: {
+    AUTHENTICATOR: '[data-qt="providerRadio"][value="Authenticator"]'
+  }
+}
 
 async function generateTOTP(secret) {
   function base32ToBytes(base32) {
@@ -80,6 +89,8 @@ const setupBrokerage = async () => {
   const PriceAnalysis = ProjectStockVision.vision.PriceAnalysis
   const futureTime = todayNineInTheMorning + (PriceAnalysis.TWENTYFOUR_HOURS_IN_MILLISECONDS * weekendMultiplier)
   const RestartInMiliseconds = futureTime - now
+  const windowWidth = Math.floor(1024 + Math.random() * 100)
+  const windowHeight = Math.floor(768 + Math.random() * 100)
 
   const tradeReportsResponse = await axios.get('http://localhost:9000/trader/reports/trade/questrade')
   const storage = JSON.stringify(tradeReportsResponse.data)
@@ -87,9 +98,10 @@ const setupBrokerage = async () => {
   // Local storage usage https://scrapingant.com/blog/puppeteer-local-storage
   // Launch new browser or connect to existing vision browser to save resources.
   try {
+    throw new Error('Skip connecting to vision browser instance')
     browser = await puppeteer.connect({browserURL: `http://localhost:${process.env.BROWSER_DEBUGGING_PORT_VISION}`})
     isUsingVisionBrowserInstance = true
-  } catch (error) {
+  } catch (connectError) {
     isUsingVisionBrowserInstance = false
     browser = await puppeteer.launch({headless: false, args: ['--disable-features=LocalNetworkAccessChecks'], debuggingPort: process.env.BROWSER_DEBUGGING_PORT_TRADE})
     // only permissions exposed by puppeteer will work. For unsupported permissions use Page.createCDPSession
@@ -97,8 +109,10 @@ const setupBrokerage = async () => {
     
   }
  
-  page = await browser.newPage({type: 'window',  windowBounds: {height: 500, width: 800}});
+  page = await browser.newPage({type: 'window'});
   await page.setBypassCSP(true);
+  await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15');
+  await page.setViewport({width: windowWidth, height: windowHeight});
   await page.setDefaultTimeout(5 * PriceAnalysis.ONE_MINUTE_IN_MILLISECONDS); // QT website can be quite slow to render
   await page.goto('https://login.questrade.com/account/login');
 
@@ -106,6 +120,10 @@ const setupBrokerage = async () => {
   if (acceptCookiesButton !== null) {
     await acceptCookiesButton.click()
   }
+
+  const pages = await browser.pages()
+  await pages.at(0).close()
+  // return
 
   const boy = atob(process.env.QT_BOY)
   const girl = atob(process.env.QT_GIRL)
@@ -136,7 +154,7 @@ const setupBrokerage = async () => {
   ])
 
   // next form
-  const clearanceRadioElement = await page.waitForSelector('[data-qt="providerRadio"][value="Authenticator"]')
+  const clearanceRadioElement = await page.waitForSelector(Enums.cssSelectors.AUTHENTICATOR)
   await clearanceRadioElement.hover()
   await clearanceRadioElement.click()
   // await page.click(clearanceRadioElement)
@@ -178,19 +196,32 @@ const setupBrokerage = async () => {
 
   console.log(`will restart by ${new Date(futureTime).toString()}`)
 
-  setTimeout(async () => {
+  const timeoutCallback = async () => {
     if (isUsingVisionBrowserInstance) {
       try {
         await page.close()
-      } catch (error) {
+      } catch (pageCloseError) {
         
       }
     } else {
       await browser.close()
     }
-    console.log('Closed browser session & restarting brokerage setup')
-    setupBrokerage()
-  }, RestartInMiliseconds)
+
+    try {
+      console.log('Closed browser session & restarting brokerage setup')
+      await setupBrokerage()
+    } catch (restartSetupError) {
+      const errorMessage = restartSetupError.toString()
+      console.log(errorMessage)
+      if (retryCounter < 2 && errorMessage.includes(Enums.cssSelectors.AUTHENTICATOR)) {
+        retryCounter++
+        timeoutCallback()
+      }
+      notify('Restart failed', restartSetupError.toString())
+    }
+  }
+
+  setTimeout(timeoutCallback, RestartInMiliseconds)
 
   return Promise.resolve(true)
 }

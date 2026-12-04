@@ -27,6 +27,10 @@
 // @ts-ignore
 class ProjectStockVision {
     constructor() {}
+    /** @type {BroadcastChannel} */
+    static currentStateBroadCastChannel = undefined
+    /** @type {Map<string, {}>} */
+    static currentStateFromBroadcast = new Map()
     
     static vision = class Vision {
         // Use sessionStorage to separate concern for a stock code browser session
@@ -192,6 +196,7 @@ class ProjectStockVision {
                 setFutureInterval: `${PriceAnalysis.PROJECT_NAME}_setFutureInterval`,
                 monitorReport: `${PriceAnalysis.PROJECT_NAME}_monitorReport`,
                 statusUpdate: `${PriceAnalysis.PROJECT_NAME}_statusUpdate`,
+                currentState: `${PriceAnalysis.PROJECT_NAME}_currentState`,
                 tinyExit: `${PriceAnalysis.PROJECT_NAME}_tinyExit`,
             }
 
@@ -598,6 +603,9 @@ class ProjectStockVision {
                 }
 
                 if (PriceAnalysis.isIntraProfitPursuit(this._code)) {
+                    if (!this.currentPositionToCurrentPrice.positive) {
+                        return false
+                    }
                     const firstExitDate = new Date().setHours(...exitRangeStart,0)
                     const lastExitDate = new Date().setHours(...exitRangeEnd,0)
                     return mutationEpochDate >= firstExitDate && mutationEpochDate <= lastExitDate
@@ -652,10 +660,8 @@ class ProjectStockVision {
                     this._currentPrice.price
                 )
 
-                const positionToCurrentPriceIsPositive = Vision.percentageDelta(this._currentPosition.price, this._currentPrice.price, true) > 0
-
                 // debugger
-                return distance >= 0.7 || (distance < 0.1 && positionToCurrentPriceIsPositive)
+                return (distance >= 0.6 || distance < 0.1) && this.currentPositionToCurrentPrice.positive
                 
             }
 
@@ -733,6 +739,15 @@ class ProjectStockVision {
                     return Vision.percentageDelta(this.lowestPriceOfTheDay.price, this._currentPosition.price)
                 }
                 return undefined
+            }
+
+            /**
+             * @returns {{positive: boolean; delta: number;}}
+             */
+            get currentPositionToCurrentPrice() {
+                const delta = Vision.percentageDelta(this._currentPosition.price, this._currentPrice.price, true)
+                const positive = delta > 0
+                return {positive, delta}
             }
 
             /** @returns {PriceHistory | undefined} */
@@ -2538,6 +2553,7 @@ class ProjectStockVision {
 
                 const monitorBroadcastChannel = new BroadcastChannel(Vision.PriceAnalysis.EVENT_NAMES.monitorReport)
                 const statusBroadcastChannel = new BroadcastChannel(Vision.PriceAnalysis.EVENT_NAMES.statusUpdate)
+                const currentStateBroadcastChannel = new BroadcastChannel(Vision.PriceAnalysis.EVENT_NAMES.currentState)
                 monitorBroadcastChannel.addEventListener('message', (/** @type{MessageEvent} */messageEvent) => {
                     const isEndOfDay = messageEvent.data
                     console.log(`monitor inspection: ${Vision.monitorReport(isEndOfDay, this.#isCrypto)}`)
@@ -2547,6 +2563,16 @@ class ProjectStockVision {
                     if (messagePrimaryCode === Vision.PriceAnalysis.primaryCode(window.idaStockVision.code) || messagePrimaryCode === 'all') {
                         console.log(`starting status polling: ${messagePrimaryCode}`)
                         window.idaStockVision.tools.positionStatusPolling(undefined, true)
+                    }
+                })
+                currentStateBroadcastChannel.addEventListener('message', (/** @type{MessageEvent} */messageEvent) => {
+                    const command = messageEvent.data
+                    if (command === Vision.PriceAnalysis.primaryCode(window.idaStockVision.code) || command === 'all') {
+                        const {settings, code, cache, lastNotificationSent} = window.idaStockVision
+                        const {marketHighLowRange, currentPosition, precisionTimeIntervalsToday} = window.idaStockVision.priceStore
+                        const precisionIntervals = Object.fromEntries(precisionTimeIntervalsToday[code].entries())
+                        const state = {settings, code, cache, lastNotificationSent, marketHighLowRange, currentPosition, precisionIntervals}
+                        currentStateBroadcastChannel.postMessage(JSON.stringify({[code]: state}))
                     }
                 })
                 Vision.connectServerSentEvents(Vision.PriceAnalysis.primaryCode(code))
@@ -3915,7 +3941,7 @@ class ProjectStockVision {
                     chosenByServer = true
                 })
                 eventSource.addEventListener("update", (event) => {
-                    ProjectStockVision.visionStatusUpdateAll(event.data)
+                    ProjectStockVision.visionStatusUpdateBroadcast(event.data)
                 })
                 
             } catch (error) {
@@ -4208,8 +4234,9 @@ class ProjectStockVision {
                         const targetedLossAcquired = analysis.targetedLossAcquired(this.#code)
                         const isIntraProfitPursuitAndEventTriggered = Vision.PriceAnalysis.isIntraProfitPursuit(this.#code) && intraTrigger
                         const intraProfitThresholdMet = analysis.intraTargetedThresholdMet(nowEpochDate)
-                        const isIntraBleedingProfit = Vision.PriceAnalysis.isIntraProfitPursuit(this.#code) 
-                            && Vision.intraBleedingProfit(currentPrice.price, priceStore.yesterdayClosePrice?.price, priceStore.openPrice?.price, priceStore.marketHighLowRange.high?.price, settings.intraBleedingProfitThreshold, positionPriceToCurrentPriceDelta > 0, nowEpochDate)
+                        const isIntraBleedingProfit = false
+                        // const isIntraBleedingProfit = Vision.PriceAnalysis.isIntraProfitPursuit(this.#code) 
+                        //     && Vision.intraBleedingProfit(currentPrice.price, priceStore.yesterdayClosePrice?.price, priceStore.openPrice?.price, priceStore.marketHighLowRange.high?.price, settings.intraBleedingProfitThreshold, positionPriceToCurrentPriceDelta > 0, nowEpochDate)
                         isProfitChunkExit = targetedChunkProfitAcquired && !targetedProfitAcquired
                         exitPrice = analysis.isCurrentPositionStuck || targetedProfitAcquired || targetedChunkProfitAcquired || targetedLossAcquired || exitByTradingEndTime || isIntraProfitPursuitAndEventTriggered || intraProfitThresholdMet || isIntraBleedingProfit
                             ? currentPrice.price 
@@ -4438,6 +4465,7 @@ class ProjectStockVision {
      * 
      * @param {string} code 
      * @param {boolean} [experiment] 
+     * @param {number} [analysisProfit] 
      * @param {number} [profit] 
      * @param {number} [loss] 
      * @param {number} [bleedingProfitThreshold] use 0 to deactivate feature
@@ -4450,9 +4478,9 @@ class ProjectStockVision {
      * @param {boolean} [isCrypto]
      * @returns {string}
      */
-    static visionIntra(code, experiment = false, profit = 1.45, loss = 0.7, bleedingProfitThreshold, isCrypto, lowEntryTime = 30, lowExitTime = 5, highEntryTime = 2, highExitTime = 15, tradingInterval = '1hour', precisionInterval = '3min') {
+    static visionIntra(code, experiment = false, analysisProfit = 1.45, profit = 2, loss, bleedingProfitThreshold, isCrypto, lowEntryTime = 30, lowExitTime = 5, highEntryTime = 2, highExitTime = 15, tradingInterval = '1hour', precisionInterval = '3min') {
         const codeFormatted = String(`${code}_intra`).toUpperCase()
-        const output = ProjectStockVision.visionLarge(codeFormatted, Infinity, Infinity, undefined, experiment, 1.45, loss, tradingInterval, precisionInterval, isCrypto, 'none')
+        const output = ProjectStockVision.visionLarge(codeFormatted, Infinity, Infinity, undefined, experiment, profit, loss, tradingInterval, precisionInterval, isCrypto, 'none')
         const idaStockVision = window.idaStockVision
         if (!(codeFormatted in idaStockVision.settings)) {
             throw new Error(`settings not found for ${codeFormatted}. Please destroy and restart`)
@@ -4517,16 +4545,32 @@ class ProjectStockVision {
         return window.idaStockVision.settings
     }
 
-    static visionMonitorReport(isEndOfDay = false) {
+    static visionMonitorReportBroadcast(isEndOfDay = false) {
         const broadcastChannel = new BroadcastChannel(ProjectStockVision.vision.PriceAnalysis.EVENT_NAMES.monitorReport)
         broadcastChannel.postMessage(isEndOfDay)
         broadcastChannel.close()
     }
 
-    static visionStatusUpdateAll(code = 'all') {
+    static visionStatusUpdateBroadcast(code = 'all') {
         const broadcastChannel = new BroadcastChannel(ProjectStockVision.vision.PriceAnalysis.EVENT_NAMES.statusUpdate)
         broadcastChannel.postMessage(code)
         broadcastChannel.close()
+    }
+
+    static visionCurrentStateBroadcast(code = 'all') {
+        if (!(this.currentStateBroadCastChannel instanceof BroadcastChannel)) {
+            this.currentStateBroadCastChannel = new BroadcastChannel(ProjectStockVision.vision.PriceAnalysis.EVENT_NAMES.currentState)
+            this.currentStateBroadCastChannel.addEventListener('message', (messageEvent) => {
+                if (messageEvent.data === 'all' || messageEvent.data.length <= 4) {
+                    return
+                }
+                const jsonMessage = JSON.parse(messageEvent.data)
+                console.log(jsonMessage)
+                const messageEntries = Object.entries(jsonMessage).at(0)
+                this.currentStateFromBroadcast.set(messageEntries.at(0), messageEntries.at(1))
+            })
+        }
+        this.currentStateBroadCastChannel.postMessage(code)
     }
 }
 
@@ -5383,26 +5427,36 @@ class StockVisionTrade {
         const getMarketData = {
             statusCode: 200,
             failureStatusCode: 400,
-            // you can set multiple (symbols) query parameters to get results for multiple securities all at once
+            // you can set multiple (symbols) query parameters to get results for multiple securities all at once & can only handle a maximum of 20
             // make sense to get one at a time by default as prices can change drastically between sequential processing
-            fetch: (accessToken,securityId) => fetch(`https://api.questrade.com/v1/market-data/update?symbols=${securityId}`, {
-                "headers": {
-                    "accept": "application/json, text/plain, */*",
-                    "accept-language": "en-US,en;q=0.9",
-                    "authorization": `Bearer ${accessToken}`,   
-                    "sec-ch-ua": "\"Not)A;Brand\";v=\"8\", \"Chromium\";v=\"138\", \"Google Chrome\";v=\"138\"",
-                    "sec-ch-ua-mobile": "?0",
-                    "sec-ch-ua-platform": "\"Windows\"",
-                    "sec-fetch-dest": "empty",
-                    "sec-fetch-mode": "cors",
-                    "sec-fetch-site": "same-site"
-                },
-                "referrer": "https://myportal.questrade.com/",
-                "body": null,
-                "method": "GET",
-                "mode": "cors",
-                "credentials": "include"
-            }),
+            fetch: (accessToken,securityId) => {
+                const url = new URL('https://api.questrade.com/v1/market-data/update')
+                if (Array.isArray(securityId)) {
+                    // TO-DO slice out only 20 since the api can only handle that much in one request
+                    securityId.forEach(id => url.searchParams.append('symbols', id))
+                } else {
+                    url.searchParams.set('symbols', securityId)
+                }
+
+                return fetch(url.toString(), {
+                    "headers": {
+                        "accept": "application/json, text/plain, */*",
+                        "accept-language": "en-US,en;q=0.9",
+                        "authorization": `Bearer ${accessToken}`,   
+                        "sec-ch-ua": "\"Not)A;Brand\";v=\"8\", \"Chromium\";v=\"138\", \"Google Chrome\";v=\"138\"",
+                        "sec-ch-ua-mobile": "?0",
+                        "sec-ch-ua-platform": "\"Windows\"",
+                        "sec-fetch-dest": "empty",
+                        "sec-fetch-mode": "cors",
+                        "sec-fetch-site": "same-site"
+                    },
+                    "referrer": "https://myportal.questrade.com/",
+                    "body": null,
+                    "method": "GET",
+                    "mode": "cors",
+                    "credentials": "include"
+                })
+            },
             response: [
                 {
                     "securityUuid": "74591a1c-134a-4412-07e5-a4970f270e14",
@@ -5429,6 +5483,68 @@ class StockVisionTrade {
                     "openPrice": 19.09
                 },
             ]
+        }
+
+        const getHistoricalData = {
+            statusCode: 200,
+            failureStatusCode: 400,
+            // granularity must be one of the following values: 1s, 5s, 10s, 15s, 30s, 1m, 2m, 3m, 5m, 10m, 15m, 30m, 1h, 4h, 1d, 1wk, 1mo
+            fetch: (accessToken,securityId) => fetch("https://api.questrade.com/v1/historical-data?granularity=1m&from=2026-11-09T05:00:00.000Z&to=2026-11-11T04:59:59.999Z&trading_hours_only=true&uuid=5a380a4e-1e94-4a32-0c8b-0c79af4c183a", {
+                "headers": {
+                    "accept": "application/json, text/plain, */*",
+                    "accept-language": "en-US,en;q=0.9",
+                    "authorization": "Bearer qym8CZj-pkdm1tKdKDgjWEkKkhCGOodU4NV5sVFKR_6-iifYWHOTs-WSmtl4DWPCgBGFF_HCht7egfxpKu_djA",
+                    "priority": "u=1, i",
+                    "sec-ch-ua": "\"Chromium\";v=\"149\", \"Not)A;Brand\";v=\"24\"",
+                    "sec-ch-ua-mobile": "?0",
+                    "sec-ch-ua-platform": "\"macOS\"",
+                    "sec-fetch-dest": "empty",
+                    "sec-fetch-mode": "cors",
+                    "sec-fetch-site": "same-site"
+                },
+                "referrer": "https://myportal.questrade.com/",
+                "body": null,
+                "method": "GET",
+                "mode": "cors",
+                "credentials": "include"
+            }),
+            response: {
+                delayed: false,
+                granularity: '1m',
+                historicalData: [
+                    {
+                        "startDateTime": "2026-11-09T14:30:00.000Z",
+                        "endDateTime": "2026-11-09T14:31:00.000Z",
+                        "openPrice": 344.995,
+                        "closePrice": 347.04,
+                        "highPrice": 347.04,
+                        "lowPrice": 344.78,
+                        "volume": 784012,
+                        "volumeWeightedAveragePrice": 345.046821,
+                        "marketSession": null
+                    },
+                    {
+                        "startDateTime": "2026-11-09T20:59:00.000Z",
+                        "endDateTime": "2026-11-09T21:00:00.000Z",
+                        "openPrice": 350.71,
+                        "closePrice": 350.49,
+                        "highPrice": 350.8,
+                        "lowPrice": 350.41,
+                        "volume": 778246,
+                        "volumeWeightedAveragePrice": 350.151894,
+                        "marketSession": null
+                    }
+                ],
+                historicalReturn: {
+                    "from": "2026-11-09T14:30:00.000Z",
+                    "to": "2026-11-09T21:00:00.000Z",
+                    "returnAmount": 5.4950000000000045,
+                    "returnPercent": 0.01592776706908797
+                },
+                listingMarket: 'NASDAQ',
+                symbol: 'AAPL',
+                tradingHours: true,
+            }
         }
 
         const cancelOrder = {
