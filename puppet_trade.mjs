@@ -111,7 +111,9 @@ const setupBrokerage = async () => {
  
   page = await browser.newPage({type: 'window'});
   await page.setBypassCSP(true);
-  await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15');
+  // await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15');
+  // https://useragents.io/explore/platforms/macosx/maker/apple-inc-b93?p=10
+  await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36');
   await page.setViewport({width: windowWidth, height: windowHeight});
   await page.setDefaultTimeout(5 * PriceAnalysis.ONE_MINUTE_IN_MILLISECONDS); // QT website can be quite slow to render
   await page.goto('https://login.questrade.com/account/login');

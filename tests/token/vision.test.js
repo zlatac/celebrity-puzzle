@@ -7,7 +7,29 @@ describe('Vision', () => {
         expect(ProjectStockVision.vision.sanitizePrice('$12,000')).toBe('12000')
         expect(Vision.PriceAnalysis[Vision.PriceAnalysis.REVERSED_ACTION['in']]).toBe(true)
         expect(Vision.numberIsWithinOneDirectionalRange(0.3,0.61,0.3)).toBe(false)
-        
+    })
+
+    describe('Sanity values', () => {
+        const Vision = ProjectStockVision.vision
+        test('Market times - stocks', () => {
+            expect(Vision.PriceAnalysis.marketStartTime(false)).toStrictEqual([9,30,0])
+            expect(Vision.PriceAnalysis.marketEndTime(false)).toStrictEqual([16,0,0])
+        })
+
+        test('Market times - crypto', () => {
+            expect(Vision.PriceAnalysis.marketStartTime(true)).toStrictEqual([0,0,0])
+            expect(Vision.PriceAnalysis.marketEndTime(true)).toStrictEqual([23,59,59])
+        })
+
+        test('System trading times - stocks', () => {
+            expect(Vision.PriceAnalysis.tradingStartTime(false)).toStrictEqual([9,31,0])
+            expect(Vision.PriceAnalysis.tradingEndTime(false)).toStrictEqual([15,59,0])
+        })
+
+        test('System times - crypto', () => {
+            expect(Vision.PriceAnalysis.tradingStartTime(true)).toStrictEqual([0,1,0])
+            expect(Vision.PriceAnalysis.tradingEndTime(true)).toStrictEqual([23,58,0])
+        })   
     })
 
     describe('Bleeding intra profit', () => {

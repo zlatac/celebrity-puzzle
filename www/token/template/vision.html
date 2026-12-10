@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+      <meta http-equiv="X-UA-Compatible" content="ie=edge">
+      <title></title>
+  </head>
+  <body>
+    <token-vision></token-vision>
+    <template id="token">
+      <style>
+        .container {
+          display: grid;
+          grid-template-rows: 1fr 1fr;
+          height: 100vh;
+          font-size: 58px;
+          text-transform: capitalize;
+        }
+
+        .top {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+
+        .bottom {
+          padding: 20px;
+        }
+
+        .code {
+          letter-spacing: 3px;
+          /* text-decoration: underline;
+          text-decoration-thickness: 15px;   */
+        }
+
+        .price {
+          display: inline-flex;
+          margin: 11px 0;
+
+          .percent {
+            font-size: 50%;
+            align-self: end;
+            padding-left: 7px;
+          }
+          .percent::after {
+            content: '%';
+          }
+        }
+
+
+        button {
+          width: 20%;
+          height: 20%;
+          font-size: 28px;
+        }
+
+        [data-class="positive"] {color: darkgreen;}
+        [data-class="negative"] {color: darkred;}
+          
+      </style>
+
+      <div class="container">
+        <section class="top">
+          <div class="left">
+            <div class="code"></div>
+            <div class="price">
+              <div class="last"></div>
+              <div class="percent"></div>
+            </div>
+            <div class="time"></div>
+          </div>
+          <div class="right">
+            <div class="open">
+              <span>open</span>
+              <span class="open-value"></span>
+            </div>
+            <div class="prev">
+              <span>prev close</span>
+              <span class="prev-value"></span>
+            </div>
+            <div class="high">
+              <span>high</span>
+              <span class="high-value"></span>
+            </div>
+            <div class="low">
+              <span>low</span>
+              <span class="low-value"></span>
+            </div>
+            <div class="volume">
+              <span>volume</span>
+              <span class="volume-value"></span>
+            </div>
+          </div>
+        </section>
+        <section class="bottom">
+          <button>Chart</button>
+        </section>
+      </div>
+    </template>
+    <script>
+      class TokenVision extends HTMLElement {
+        quoteBroadcastChannel = 'quote'
+        _lastPrice = 0
+        _dayPercentChange = 0
+        _time = 0
+        _open = 0
+        _high = 0
+        _low = 0
+        _prevClose = 0
+        _volume = 0
+        _codeDetails = undefined
+        // https://www.tradingview.com/widget-docs/tutorials/iframe/build-page/widget-integration/#complete-code
+        chartHashData = {
+          "allow_symbol_change": true,
+          "details": false,
+          "hide_side_toolbar": true,
+          "hide_top_toolbar": false,
+          "hide_legend": false,
+          "hide_volume": false,
+          "hotlist": false,
+          "interval": "1",
+          "save_image": true,
+          "style": "1",
+          "theme": "dark",
+          "backgroundColor": "#0F0F0F",
+          "gridColor": "rgba(242, 242, 242, 0.06)",
+          "watchlist": [],
+          "withdateranges": false,
+          "compareSymbols": [],
+          "studies": [],
+          "autosize": true,
+          "symbol": "CRYPTOCOM:AGLDUSD",
+          "timezone": "America/Toronto",
+          "width": "100%",
+          "height": "100%",
+          "utm_source": "crypto.com",
+          "utm_medium": "widget",
+          "utm_campaign": "advanced-chart",
+          "page-uri": "crypto.com/ca/price/adventure-gold",
+          "style": "3"
+        }
+        isChartOpen = false
+        // Example - https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#%7B%22allow_symbol_change%22%3Atrue%2C%22details%22%3Afalse%2C%22hide_side_toolbar%22%3Atrue%2C%22hide_top_toolbar%22%3Afalse%2C%22hide_legend%22%3Afalse%2C%22hide_volume%22%3Afalse%2C%22hotlist%22%3Afalse%2C%22interval%22%3A%22D%22%2C%22save_image%22%3Atrue%2C%22style%22%3A%221%22%2C%22theme%22%3A%22dark%22%2C%22backgroundColor%22%3A%22%230F0F0F%22%2C%22gridColor%22%3A%22rgba(242%2C%20242%2C%20242%2C%200.06)%22%2C%22watchlist%22%3A%5B%5D%2C%22withdateranges%22%3Afalse%2C%22compareSymbols%22%3A%5B%5D%2C%22studies%22%3A%5B%5D%2C%22autosize%22%3Atrue%2C%22symbol%22%3A%22${exchange}%3A${code}%22%2C%22timezone%22%3A%22America%2FToronto%22%2C%22width%22%3A%22100%25%22%2C%22height%22%3A%22100%25%22%2C%22utm_source%22%3A%22crypto.com%22%2C%22utm_medium%22%3A%22widget%22%2C%22utm_campaign%22%3A%22advanced-chart%22%2C%22page-uri%22%3A%22crypto.com%2Fca%2Fprice%2Fadventure-gold%22%7D
+        iframeUrl = (exchange, code) => `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify(this.chartHashData))}`
+        chartIframeHtml = (url) => `<iframe scrolling="no" allowtransparency="true" frameborder="0" src="${url}" title="advanced chart TradingView widget" lang="en" style="user-select: none; box-sizing: border-box; display: block; height: 100%; width: 100%;"></iframe>`
+
+        static get observedAttributes() {
+            return ['last-price', 'max']
+        }
+
+        constructor() {
+            super()
+            const template = document.querySelector('#token').content
+            const shadowRoot = this.attachShadow({mode: 'open'})
+            shadowRoot.appendChild(document.importNode(template, true))
+        }
+
+        connectedCallback() {
+          document.title = `${this.codeDetails.code} - ${this.codeDetails.exchange} - Vision`
+          this.renderHtml('.code', this.codeDetails.code)
+          this.setupEventListeners()
+          this.chartHashData.symbol = `${this.codeDetails.exchange}:${this.codeDetails.code}`
+        }
+
+        get codeDetails() {
+          if(this._codeDetails !== undefined) {
+            return this._codeDetails
+          }
+          const urlParams = new URLSearchParams(window.location.search)
+          const code = urlParams.get('code').toUpperCase()
+          const exchange = urlParams.get('exchange').toUpperCase()
+          this._codeDetails = {code, exchange}
+          return {code, exchange}
+        }
+
+        set lastPrice(value) {
+          if (this._lastPrice !== value) {
+            this._lastPrice = value
+            this.renderHtml('.price .last', value)
+          }
+        }
+
+        set dayPercentChange(value) {
+          if (this._dayPercentChange !== value) {
+            this._dayPercentChange = value
+            const isPositive = value >= 0
+            const attr = {'data-class': isPositive ? 'positive' : 'negative'}
+            this.renderHtml('.price .percent', value, attr)
+          }
+        }
+
+        set time(value) {
+          if (this._time !== value) {
+            this._time = value
+            this.renderHtml('.time', this.time)
+          }
+        }
+
+        get time() {
+          return new Date(this._time).toLocaleString()
+        }
+
+        set open(value) {
+          if (this._open !== value) {
+            this._open = value
+            this.renderHtml('.open-value', value)
+          }
+        }
+
+        set high(value) {
+          if (this._high !== value) {
+            this._high = value
+            this.renderHtml('.high-value', value)
+          }
+        }
+
+        set low(value) {
+          if (this._low !== value) {
+            this._low = value
+            this.renderHtml('.low-value', this._low)
+          }
+        }
+
+        set prevClose(value) {
+          if (this._prevClose !== value) {
+            this._prevClose = value
+            this.renderHtml('.prev-value', value)
+          }
+        }
+
+        set volume(value) {
+          if (this._volume !== value) {
+            this._volume = value
+            this.renderHtml('.volume-value', value)
+          }
+        }
+
+        get chartLink() {
+          const endpoint = `${this.codeDetails.exchange}-${this.codeDetails.code}`.toLowerCase()
+          return `https://webull.com/quote/${endpoint}`
+        }
+        
+        set current(value) {
+            this.setAttribute('current', value)
+        }
+
+        get current() {
+            return this.getAttribute('current')
+        }
+
+        attributeChangedCallback() {
+            // this.addProgress()
+        }
+
+        renderHtml(cssSelector, content, attrs = {}) {
+          const elem = this.shadowRoot.querySelector(cssSelector)
+          elem.textContent = content
+          const attributeEntries = Object.entries(attrs)
+          if (Array.isArray(attributeEntries) && attributeEntries.length > 0) {
+            attributeEntries.forEach((attr) => {
+              elem.setAttribute(attr.at(0), attr.at(1))
+            })
+          }
+        }
+
+        numberFormat(num, decimalPlaces = 2) {
+          return new Intl.NumberFormat('en-US', {maximumFractionDigits: decimalPlaces}).format(num)
+        }
+
+        toggleChart() {
+          if (this.isChartOpen) {
+              this.shadowRoot.querySelector('.bottom').setHTMLUnsafe('')
+          } else {
+            this.shadowRoot.querySelector('.bottom').setHTMLUnsafe(this.chartIframeHtml(this.iframeUrl(this.codeDetails.exchange, this.codeDetails.code)))
+          }
+
+          this.isChartOpen = !this.isChartOpen
+        }
+
+        openExternaclChart = () => {
+          window.open(this.chartLink,'_blank','popup=true')
+        }
+
+        setupEventListeners() {
+          const chartButton = this.shadowRoot.querySelector('.bottom button')
+          const quoteChannel = new BroadcastChannel(this.quoteBroadcastChannel)
+          const chartChannel = new BroadcastChannel('chart')
+          chartButton.addEventListener('click', this.openExternaclChart)
+          quoteChannel.addEventListener('message', (messageEvent) => {
+            /** @type {Object[]}*/
+            const jsonMessage = JSON.parse(messageEvent.data)
+            const quote = jsonMessage.find(item => item.symbol === this.codeDetails.code)
+            if (quote) {
+              this.lastPrice = this.numberFormat(quote.lastPrice)
+              this.low = this.numberFormat(quote.dailyLowPrice)
+              this.high = this.numberFormat(quote.dailyHighPrice)
+              this.dayPercentChange = this.numberFormat(quote.priceChangePercent * 100)
+              this.open = this.numberFormat(quote.openPrice)
+              this.prevClose = this.numberFormat(quote.lastPrice - quote.priceChangeAmount)
+              this.volume = this.numberFormat(quote.volume)
+              this.time = quote.snapDateTime
+            }
+          })
+
+          chartChannel.addEventListener('message', (messageEvent) => {
+            this.toggleChart()
+          })
+
+          // chart
+          window.addEventListener("keyup", (e) => {
+            // console.log(e)
+            switch(e.key) {
+              case "c":
+                this.toggleChart()
+                break
+              case "a":
+                const chartChannel = new BroadcastChannel('chart')
+                chartChannel.postMessage(undefined)
+                chartChannel.close()
+                break
+              case "e":
+                this.openExternaclChart()
+                break
+              default:
+            }
+          });
+        }
+
+      }
+
+      customElements.define('token-vision', TokenVision)
+    </script>
+  </body>
+</html>

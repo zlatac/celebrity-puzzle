@@ -156,7 +156,8 @@ class ProjectStockVision {
                 NASDAQ: 'nasdaq',
                 GOOGLE: 'google',
                 CBOE: 'cboe',
-                YAHOO: 'yahoo'
+                YAHOO: 'yahoo',
+                LOCAL: 'local'
             }
 
             static EXCHANGES = {
@@ -1520,11 +1521,11 @@ class ProjectStockVision {
              * @param {boolean} isCrypto 
              * @returns {[number, number, number]}
              */
-            static tradingEndTime(isCrypto = false, minuteOffset = 0, hourOffset = 0) {
+            static tradingEndTime(isCrypto = false, minuteOffset = 0, hourOffset = 0, secondsOffset = 0) {
                 // Hour, Minute, Seconds
                 return isCrypto 
-                    ? [23 + hourOffset, 58 + minuteOffset, 0] 
-                    : [15 + hourOffset, 59 + minuteOffset, 0]
+                    ? [23 + hourOffset, 58 + minuteOffset, 0 + secondsOffset] 
+                    : [15 + hourOffset, 59 + minuteOffset, 0 + secondsOffset]
             }
 
             static marketStartTime(isCrypto = false) {
@@ -1532,7 +1533,9 @@ class ProjectStockVision {
             }
 
             static marketEndTime(isCrypto = false) {
-                return PriceAnalysis.tradingEndTime(isCrypto, 0, 0)
+                return isCrypto 
+                    ? PriceAnalysis.tradingEndTime(isCrypto, 1, 0, 59)
+                    : PriceAnalysis.tradingEndTime(isCrypto, -59, 1, 0)
             }
 
             /**
@@ -1768,6 +1771,10 @@ class ProjectStockVision {
          * @returns {number}
          */
         static decimalConvert(val) {
+            if (val === '' || val === null) {
+                return undefined
+            }
+
             const subscript = String(val).match(/₀|₁|₂|₃|₄|₅|₆|₇|₈|₉/)
             const zeroString = '0'
             let numbersAfterZERO = ''
@@ -2121,7 +2128,7 @@ class ProjectStockVision {
         watch = () => {
             try {
                 const origin = location.origin
-                const observeOptions = {subtree: true,characterData: true, characterDataOldValue: true}
+                const observeOptions = {subtree: true, childList: true, characterData: true, characterDataOldValue: true}
                 let priceElement, priceSelector, priceHighAndLowRangeElement, priceLowRangeElement, priceHighRangeElement, highAndLowMutationObserver,
                     lowMutationObserver, highMutationObserver, openPriceElement, prevClosePriceElement
                 window.idaStockVision.mutationObservers[this.#code] = new MutationObserver(this.mutationObserverCallback)
@@ -2135,12 +2142,11 @@ class ProjectStockVision {
                 }
                 const storeGeneral = (object, property, elementOrNode, shouldObserve=false) => {
                     if (elementOrNode !== undefined) {
-                        object[property] = Vision.decimalConvert(Vision.sanitizePrice(elementOrNode.innerText || elementOrNode.nodeValue))
+                        object[property] = Vision.decimalConvert(Vision.sanitizePrice(elementOrNode.textContent || elementOrNode.nodeValue))
 
                         if(shouldObserve){
                             const observer = new MutationObserver((mutationArray, observerInstance) => {
-                                const lastRecord = mutationArray[mutationArray.length - 1]
-                                // const targetValue = lastRecord.target.nodeValue
+                                const lastRecord = mutationArray.at(-1)
                                 storeGeneral(object, property, lastRecord.target, false)                      
                             })
                             observer.observe(elementOrNode, observeOptions)
@@ -2158,13 +2164,13 @@ class ProjectStockVision {
                         storeHighLowRangeGeneral(priceLowRangeElement.innerText)
                         storeHighLowRangeGeneral(undefined, priceHighRangeElement.innerText)
                         lowMutationObserver = new MutationObserver((mutationArray, observerInstance) => {
-                            const lastRecord = mutationArray[mutationArray.length - 1]
-                            const targetValue = lastRecord.target.nodeValue
+                            const lastRecord = mutationArray.at(-1)
+                            const targetValue = lastRecord.target.nodeValue || lastRecord.target.textContent
                             storeHighLowRangeGeneral(targetValue)                      
                         })
                         highMutationObserver = new MutationObserver((mutationArray, observerInstance) => {
-                            const lastRecord = mutationArray[mutationArray.length - 1]
-                            const targetValue = lastRecord.target.nodeValue
+                            const lastRecord = mutationArray.at(-1)
+                            const targetValue = lastRecord.target.nodeValue || lastRecord.target.textContent
                             storeHighLowRangeGeneral(undefined, targetValue)                      
                         })
                         lowMutationObserver.observe(priceLowRangeElement, observeOptions)
@@ -2212,8 +2218,8 @@ class ProjectStockVision {
                         if (priceHighAndLowRangeElement !== null) {
                             storeJointHighLowRange(priceHighAndLowRangeElement.innerText)
                             highAndLowMutationObserver = new MutationObserver((mutationArray, observerInstance) => {
-                                const lastRecord = mutationArray[mutationArray.length - 1]
-                                const targetValue = lastRecord.target.nodeValue
+                                const lastRecord = mutationArray.at(-1)
+                                const targetValue = lastRecord.target.nodeValue || lastRecord.target.textContent
                                 storeJointHighLowRange(targetValue)                      
                             })
                             highAndLowMutationObserver.observe(priceHighAndLowRangeElement, observeOptions)
@@ -2259,8 +2265,19 @@ class ProjectStockVision {
                         priceHighRangeElement = window.idaStockVision.cssSelectors.livecoinwatch.highRange()
                         setUpGeneralHighLowRangeMutations()
                         break
+                    case origin.includes('localhost'):
+                        priceSelector = window.idaStockVision.cssSelectors.local.price
+                        priceElement = window.idaStockVision.cssSelectors.local.price()
+                        priceLowRangeElement = window.idaStockVision.cssSelectors.local.lowRange()
+                        priceHighRangeElement = window.idaStockVision.cssSelectors.local.highRange()
+                        prevClosePriceElement = window.idaStockVision.cssSelectors.local.previousClosePrice()
+                        openPriceElement = window.idaStockVision.cssSelectors.local.openPrice()
+                        setUpGeneralHighLowRangeMutations()
+                        storeGeneral(window.idaStockVision.priceStore, 'yesterdayClosePrice', prevClosePriceElement, true)
+                        storeGeneral(window.idaStockVision.priceStore, 'openPrice', openPriceElement, true)
+                        break
                     default:
-                        // add tradingview, google finance
+                        // add tradingview
                         throw new Error('website css selectors do not exist')
                 }
 
@@ -2544,6 +2561,13 @@ class ProjectStockVision {
                             openPrice: (code) => document.querySelector(`body > c-wiz[data-p*="${code}" i] > div > div > div > div > main > div > div > c-wiz > div > span > div > div > div:nth-child(2) > span > div > div > div > c-wiz > div > div > div:nth-child(1) > div:nth-child(1) > div:last-child`),
                             previousClosePrice: (code) => document.querySelector(`body > c-wiz[data-p*="${code}" i] > div > div > div > div > main > div > div > c-wiz > div > div > c-wiz > div > div > div > div > div > div > div:nth-child(2) > div > span`),
                         },
+                        local: {
+                            price: () => document.querySelector('token-vision').shadowRoot.querySelector('.price .last'),
+                            lowRange: () => document.querySelector('token-vision').shadowRoot.querySelector('.low-value'),
+                            highRange: () => document.querySelector('token-vision').shadowRoot.querySelector('.high-value'),
+                            openPrice: () => document.querySelector('token-vision').shadowRoot.querySelector('.open-value'),
+                            previousClosePrice: () => document.querySelector('token-vision').shadowRoot.querySelector('.prev-value'),
+                        }
 
                     },
                     constants: {},
@@ -3943,6 +3967,11 @@ class ProjectStockVision {
                 eventSource.addEventListener("update", (event) => {
                     ProjectStockVision.visionStatusUpdateBroadcast(event.data)
                 })
+                eventSource.addEventListener("quote", (event) => {
+                    const quoteChannel = new BroadcastChannel('quote')
+                    quoteChannel.postMessage(event.data)
+                    quoteChannel.close()
+                })
                 
             } catch (error) {
                 
@@ -4149,8 +4178,8 @@ class ProjectStockVision {
                 const nowEpochDate = now.getTime()
                 const nowDateFullString = now.toString()
                 const nowDateISOString = now.toISOString()
-                const lastRecord = mutationArray[mutationArray.length - 1]
-                const targetValue =  Vision.decimalConvert(Vision.sanitizePrice(lastRecord.target.nodeValue))
+                const lastRecord = mutationArray.at(-1)
+                const targetValue =  Vision.decimalConvert(Vision.sanitizePrice(lastRecord.target.nodeValue || lastRecord.target.textContent))
                 const windowStockVision = window.idaStockVision
                 const priceStore = window.idaStockVision.priceStore
                 const currentPosition = priceStore.currentPosition[this.#code]
@@ -5929,28 +5958,28 @@ class StockVisionTrade {
                 {securityUuid: "2a213c25-2d57-4a22-096c-2b617d89062d", symbol: "TSLA", sector: this.sectors.IT, currency: "USD"},
                 {securityUuid: "681b2b44-1859-4882-02ff-0d667062cf8e", symbol: "INTC", sector: this.sectors.IT, currency: "USD"},
                 {securityUuid: "15540005-182f-4582-02a3-91a02e521a82", symbol: "CSCO", sector: this.sectors.IT, currency: "USD"},
-                {securityUuid: "011f0a2d-0a0f-4152-0f5e-188a070f455f", symbol: "AMZN", sector: this.sectors.IT, currency: "USD"},
-                {securityUuid: "5a380a4e-1e94-4a32-0c8b-0c79af4c183a", symbol: "AAPL", sector: this.sectors.IT, currency: "USD"},
+                {securityUuid: "011f0a2d-0a0f-4152-0f5e-188a070f455f", symbol: "AMZN", sector: this.sectors.IT, currency: "USD", extract: true},
+                {securityUuid: "5a380a4e-1e94-4a32-0c8b-0c79af4c183a", symbol: "AAPL", sector: this.sectors.IT, currency: "USD", extract: true},
                 {securityUuid: "2c064146-109f-4c92-0bc9-1980205b1c98", symbol: "MU", sector: this.sectors.IT, currency: "USD"},
-                {securityUuid: "411b118c-003b-4132-01b8-078a07412b39", symbol: "PFE", sector: this.sectors.HEALTH, currency: "USD"},
+                {securityUuid: "411b118c-003b-4132-01b8-078a07412b39", symbol: "PFE", sector: this.sectors.HEALTH, currency: "USD", extract: true},
                 {securityUuid: "02261f37-070e-4282-08bf-1f627a48bb8e", symbol: "LLY", sector: this.sectors.HEALTH, currency: "USD"},
                 {securityUuid: "541a8d63-1d2d-4462-04e9-7e9902140e68", symbol: "F", sector: this.sectors.AUTO, currency: "USD"},
-                {securityUuid: "7b0e1026-8a46-4b92-084a-4da02468049b", symbol: "GEV", sector: this.sectors.INDUSTRIAL, currency: "USD"},
-                {securityUuid: "6c2c0371-172f-4c02-0368-62969f435609", symbol: "VZ", sector: this.sectors.TELECOM, currency: "USD"},
-                {securityUuid: "3015025f-1789-4002-0849-91973d080408", symbol: "XOM", sector: this.sectors.ENERGY, currency: "USD"},
+                {securityUuid: "7b0e1026-8a46-4b92-084a-4da02468049b", symbol: "GEV", sector: this.sectors.INDUSTRIAL, currency: "USD", extract: true},
+                {securityUuid: "6c2c0371-172f-4c02-0368-62969f435609", symbol: "VZ", sector: this.sectors.TELECOM, currency: "USD", extract: true},
+                {securityUuid: "1702261a-0798-4762-090b-153b0149006a", symbol: "XOM", sector: this.sectors.ENERGY, currency: "USD", extract: true},
                 {securityUuid: "03221f0b-305d-4342-0d67-3783ae4d0646", symbol: "ENB", sector: this.sectors.ENERGY, currency: "USD"},
                 {securityUuid: "4737304c-0c30-4792-006f-1d55ae60669e", symbol: "OXY", sector: this.sectors.ENERGY, currency: "USD"},
-                {securityUuid: "0d0b223f-668d-4d82-09bb-1f1374591b8a", symbol: "CVX", sector: this.sectors.ENERGY, currency: "USD"},
-                {securityUuid: "0f482004-0177-4f72-03b0-1e9b99531b71", symbol: "COST", sector: this.sectors.STAPLE, currency: "USD"},
-                {securityUuid: "011d3e46-5f46-4172-0aca-978e177a1c7b", symbol: "WMT", sector: this.sectors.STAPLE, currency: "USD"},
+                {securityUuid: "0d0b223f-668d-4d82-09bb-1f1374591b8a", symbol: "CVX", sector: this.sectors.ENERGY, currency: "USD", extract: true},
+                {securityUuid: "0f482004-0177-4f72-03b0-1e9b99531b71", symbol: "COST", sector: this.sectors.STAPLE, currency: "USD", extract: true},
+                {securityUuid: "011d3e46-5f46-4172-0aca-978e177a1c7b", symbol: "WMT", sector: this.sectors.STAPLE, currency: "USD", extract: true},
                 {securityUuid: "1c370211-1e51-4c42-040c-a9652d84004d", symbol: "PG", sector: this.sectors.STAPLE, currency: "USD"},
                 {securityUuid: "1e12101d-163e-4e12-0d04-678e0f5d6015", symbol: "V", sector: this.sectors.FINANCE, currency: "USD"},
                 {securityUuid: "5b1f17ae-3923-4b62-0247-0a948b520466", symbol: "MA", sector: this.sectors.FINANCE, currency: "USD"},
-                {securityUuid: "432a503b-16e5-4332-08fc-095046881f3d", symbol: "IBKR", sector: this.sectors.FINANCE, currency: "USD"},
-                {securityUuid: "50070502-1d4a-4052-036a-06821e03065b", symbol: "NDAQ", sector: this.sectors.FINANCE, currency: "USD"},
-                {securityUuid: "16280c20-0447-46a2-035f-1d33276375ae", symbol: "JNJ", sector: this.sectors.HEALTH, currency: "USD"},
+                {securityUuid: "432a503b-16e5-4332-08fc-095046881f3d", symbol: "IBKR", sector: this.sectors.FINANCE, currency: "USD", extract: true},
+                {securityUuid: "50070502-1d4a-4052-036a-06821e03065b", symbol: "NDAQ", sector: this.sectors.FINANCE, currency: "USD", extract: true},
+                {securityUuid: "16280c20-0447-46a2-035f-1d33276375ae", symbol: "JNJ", sector: this.sectors.HEALTH, currency: "USD", extract: true},
                 {securityUuid: "7e3a3b11-0204-4e22-0fbd-949b2a5f1b2c", symbol: "CEG", sector: this.sectors.UTILITIES, currency: "USD"},
-                {securityUuid: "13270d2c-1fa3-4322-0ca4-35880c5c6a25", symbol: "UNP", sector: this.sectors.TRANSPORTATION, currency: "USD"},
+                {securityUuid: "13270d2c-1fa3-4322-0ca4-35880c5c6a25", symbol: "UNP", sector: this.sectors.TRANSPORTATION, currency: "USD", extract: true},
             ]
         },
         ibkr: {},
@@ -6967,6 +6996,69 @@ class StockVisionTrade {
 
     }
 
+    static pushQuotesToVision = (ignoreMarketTime = false) => {
+        const idaStockVisionTrade = window.idaStockVisionTrade
+        const brokerageName = idaStockVisionTrade.brokerage.name
+        const securitiesToExtract = this.constants[brokerageName].securityIds
+            .reduce((previous, current) => {
+                if (current.extract) {
+                    previous.push(current.securityUuid)
+                }
+                return previous
+            }, [])
+
+        if (idaStockVisionTrade.featureFlags.extractQuotes 
+            && idaStockVisionTrade.extractQuotesIntervalInstance === undefined
+            && securitiesToExtract.length > 0
+        ) {
+            const vision = ProjectStockVision.vision
+            const nowInWholeMinute = new Date()
+            nowInWholeMinute.setSeconds(0,0)
+            const minuteToStart = nowInWholeMinute.getTime() + (2 * vision.PriceAnalysis.ONE_MINUTE_IN_MILLISECONDS)
+            const timeOutSeconds = minuteToStart - Date.now()
+            const intervalSeconds = vision.PriceAnalysis.ONE_MINUTE_IN_MILLISECONDS / 4
+
+            window.setTimeout(() => {
+                window.idaStockVisionTrade.extractQuotesIntervalInstance = window.setInterval(async () => {
+                    const marketStartTime = new Date()
+                        .setHours(...ProjectStockVision.vision.PriceAnalysis.marketStartTime(), 0)
+                    const marketEndTime = new Date()
+                        .setHours(...ProjectStockVision.vision.PriceAnalysis.marketEndTime(), 0)
+                    const now = Date.now()
+                    
+                    // exit when time is outside of market trading time
+                    if (!ignoreMarketTime && (now < marketStartTime || now > marketEndTime)) {
+                        console.log('Market not open')
+                        return
+                    }
+                    
+                    try {
+                        const accessToken = this.getAccessToken(brokerageName)
+                        /** @type {Response} */
+                        const res = await this.constants[brokerageName].tradeProcess.getMarketData.fetch(accessToken, securitiesToExtract)
+                        const resFormatted = await res.json()
+                        if (resFormatted.length === 0) {
+                            throw new Error('Empty array returned')
+                        }
+                        fetch(`${this.constants.localServer.serverUrl}/trader/notification/quotes`, {
+                            method: 'POST',
+                            mode: 'cors',
+                            headers: {"Content-Type": "application/json"},
+                            body: JSON.stringify(resFormatted)
+                        })
+                        // console.log(Date.now(), resFormatted)
+                        
+                    } catch (error) {
+                        const errorMessage = ['Ida Trader Bot - PUSH QUOTES TO VISION', error.toString()]
+                        console.log(...errorMessage)
+                    }
+                }, intervalSeconds)
+            }, timeOutSeconds)
+            console.log('QUOTE EXTRACTION READY')
+
+        }
+    }
+
     static setUp = () => {
         try {
             const brokerageVariables = this.getBrokerageVariables()
@@ -6986,8 +7078,9 @@ class StockVisionTrade {
                 orderHistory: {},
                 codes: {},
                 featureFlags: {
-                    tinySlowSpeed: true,
-                    tinyPriceDecision: true,
+                    tinySlowSpeed: false,
+                    tinyPriceDecision: false,
+                    extractQuotes: false,
                 },
                 tools: {
                     start: StockVisionTrade.start,
@@ -7020,7 +7113,7 @@ class StockVisionTrade {
 
     }
 
-    static start = (noServerConnection = false) => {
+    static start = (noServerConnection = false, ignoreMarketTime = false) => {
         const isEndOfDay = new Date().getHours() >= 16
         this.setUp()
         if (!noServerConnection) {
@@ -7036,6 +7129,7 @@ class StockVisionTrade {
                     this.investigateOrderQueue()
                 }
             }, this.constants.pingPongInterval)
+            this.pushQuotesToVision(ignoreMarketTime)
         }
         console.log(`monitor inspection: ${this.monitorReport(isEndOfDay)}`)
     }
@@ -7049,6 +7143,8 @@ class StockVisionTrade {
             idaStockVisionTrade.eventSourceInstance.close()
         }
         clearInterval(idaStockVisionTrade.investigateIntervalInstance)
+        clearInterval(idaStockVisionTrade.extractQuotesIntervalInstance)
+        idaStockVisionTrade.extractQuotesIntervalInstance = undefined
         this.keepAwake(first, second, true, this.constants[brokerageName].sideMenuBackdrop())
     }
 

@@ -419,6 +419,7 @@ export interface ITradeOrder extends ITradeCheckResponse {
 export interface ITradeFeatureFlags {
   tinySlowSpeed: boolean;
   tinyPriceDecision: boolean;
+  extractQuotes: boolean;
 }
 
 export interface IStockVisionTrade {
@@ -433,6 +434,7 @@ export interface IStockVisionTrade {
   eventSourceInstance: EventSource;
   investigateIntervalInstance: undefined | number;
   remoteStorageTimeoutInstance: undefined | number;
+  extractQuotesIntervalInstance: undefined | number;
   tools: {[key:string]: Function | Object;};
   brokerage: {
     name: 'questrade' | 'ibkr';
@@ -457,6 +459,7 @@ export interface IStockVisionTrade {
     [key: string]: {
       securityId: string;
       sector: string;
+      extract?: boolean;
     }
   };
   codes: {

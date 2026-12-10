@@ -1122,6 +1122,21 @@ app.post('/trader/notification/executed/:primaryCode', (req, res) => {
     }
 });
 
+app.post('/trader/notification/quotes', (req, res) => {
+    res.append('Access-Control-Allow-Origin', '*')
+
+    try {
+        if (typeof req.body !== 'object') {
+            throw new Error('missing array')
+        }
+        visionEvent.emit('quotesDelivery', req.body)
+        res.sendStatus(202)
+    } catch (error) {
+        res.status(404)
+        res.send(`${error.toString()}`)
+    }
+});
+
 app.get('/trader/events/vision/:primaryCode', (req, res) => {
     res.append('Access-Control-Allow-Origin', '*')
     
@@ -1132,10 +1147,17 @@ app.get('/trader/events/vision/:primaryCode', (req, res) => {
         res.setHeader('Connection', 'keep-alive');
 
         visionEvent.clients.add(req.params.primaryCode)
-        visionEvent.on('tradeExecuted', (code) => {
+        const tradeExecutedCallback = (code) => {
             res.write(`event: update\n`)
             res.write(`data: ${code.toUpperCase()}\n\n`) 
-        })
+        }
+        visionEvent.on('tradeExecuted', tradeExecutedCallback)
+
+        const quotesDeliveryCallback = (quotes) => {
+            res.write(`event: quote\n`)
+            res.write(`data: ${JSON.stringify(quotes)}\n\n`) 
+        }
+        visionEvent.on('quotesDelivery', quotesDeliveryCallback)
 
          // Send an initial message
         res.write(`data: Connected to server - ${req.params.primaryCode}\n\n`);
@@ -1151,6 +1173,8 @@ app.get('/trader/events/vision/:primaryCode', (req, res) => {
         // When client closes connection, stop sending events
         req.on('close', () => {
             // clearInterval(intervalId);
+            visionEvent.off('tradeExecuted',tradeExecutedCallback)
+            visionEvent.off('quotesDelivery',quotesDeliveryCallback)
             visionEvent.clients.clear()
             res.end();
         });

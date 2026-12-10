@@ -19,7 +19,7 @@ const stocks = [
   //   }
   // },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'ibkr',
     primaryCode: 'ibkr',
     exchange: PriceAnalysis.EXCHANGES.NASDAQ,
@@ -29,7 +29,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'ndaq',
     primaryCode: 'ndaq',
     exchange: PriceAnalysis.EXCHANGES.NASDAQ,
@@ -39,7 +39,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'aapl',
     primaryCode: 'aapl',
     exchange: PriceAnalysis.EXCHANGES.NASDAQ,
@@ -49,7 +49,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'amzn',
     primaryCode: 'amzn',
     exchange: PriceAnalysis.EXCHANGES.NASDAQ,
@@ -59,7 +59,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'vz',
     primaryCode: 'vz',
     exchange: PriceAnalysis.EXCHANGES.NYSE,
@@ -69,7 +69,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'gev',
     primaryCode: 'gev',
     exchange: PriceAnalysis.EXCHANGES.NYSE,
@@ -80,7 +80,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'pfe',
     primaryCode: 'pfe',
     exchange: PriceAnalysis.EXCHANGES.NYSE,
@@ -91,7 +91,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'xom',
     primaryCode: 'xom',
     exchange: PriceAnalysis.EXCHANGES.NYSE,
@@ -101,7 +101,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'cvx',
     primaryCode: 'chev',
     exchange: PriceAnalysis.EXCHANGES.NYSE,
@@ -111,7 +111,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'wmt',
     primaryCode: 'wmt',
     exchange: PriceAnalysis.EXCHANGES.NASDAQ,
@@ -121,7 +121,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'cost',
     primaryCode: 'cost',
     exchange: PriceAnalysis.EXCHANGES.NASDAQ,
@@ -131,7 +131,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'jnj',
     primaryCode: 'jnj',
     exchange: PriceAnalysis.EXCHANGES.NYSE,
@@ -141,7 +141,7 @@ const stocks = [
     }
   },
   {
-    website: PriceAnalysis.QUOTE_WEBSITES.WEBULL,
+    website: PriceAnalysis.QUOTE_WEBSITES.LOCAL,
     urlCode: 'unp',
     primaryCode: 'unp',
     exchange: PriceAnalysis.EXCHANGES.NYSE,
@@ -155,6 +155,8 @@ const stocks = [
 const generateUrl = (website, urlCode, exchange) => {
   const site = website.toLowerCase()
   switch(true) {
+    case site.includes(PriceAnalysis.QUOTE_WEBSITES.LOCAL):
+      return `http://localhost:9000/token/template/vision.html?code=${urlCode}&exchange=${exchange}`
     case site.includes(PriceAnalysis.QUOTE_WEBSITES.LIVE_COIN_WATCH):
       return `https://livecoinwatch.com/price/${urlCode}`
     case site.includes(PriceAnalysis.QUOTE_WEBSITES.WEBULL):
